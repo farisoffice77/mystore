@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hello DearEST</title>
+<title>Hello Dear</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Pacifico&family=Fraunces:wght@600&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#0b1226;--mut:#667085;--line:#e4e4e0;--soft:#f4f4f1;--red:#c8102e}
@@ -90,6 +90,8 @@ const TAGLINE='BUDGET & PREMIUM FANCY ORNAMENTS';
 const API='https://script.google.com/macros/s/AKfycby8aVJEu-qLAWz3Tf7HQXELxqBScIxT81k_Xpyyc_KhULC9W-QBFUKtFSSH4mG4cAGudQ/exec';
 const WA='919656703262';
 const UPI='farismuhammed006@okaxis';
+const SHOP_LAT=11.129917, SHOP_LNG=76.133278;   // your shop location, e.g. SHOP_LAT=11.8745, SHOP_LNG=75.3704
+const FREE_KM=3, FEE=30;       // free delivery radius (km) and delivery charge (Rs) outside it
 const BANNER='';   // optional: direct image link for the home banner
 // ==================================
 const $=s=>document.querySelector(s),app=$('#app');
@@ -108,7 +110,7 @@ try{tok=localStorage.getItem('tok')||'';me=JSON.parse(localStorage.getItem('me')
 const acl=()=>{$('#ml').textContent=me?(me.admin?'Admin panel':'My orders'):'Login / Sign up';$('#ml').href=me?(me.admin?'#admin':'#account'):'#login'};
 const setAuth=(t,m)=>{tok=t;me=m;try{localStorage.setItem('tok',t);localStorage.setItem('me',JSON.stringify(m))}catch(e){}acl()};
 const api=(action,d={})=>fetch(API,{method:'POST',body:JSON.stringify({action,token:tok,...d})}).then(r=>r.json()).catch(()=>({ok:false,error:'Network error. Please try again.'}));
-const oc=o=>`<div class="oc"><b>${esc(o.orderId)}</b> · ${esc(o.time)}<br>${esc(o.name)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>${esc(o.address)}<br>${esc(o.items)}<br><b>₹${esc(o.total)}</b> · ${esc(o.status)}${o.method?' · '+esc(o.method):''}${o.utr?'<br><small>Txn ID: '+esc(o.utr)+'</small>':''}${o.account?'<br><small>Account: '+esc(o.account)+'</small>':''}</div>`;
+const oc=o=>`<div class="oc"><b>${esc(o.orderId)}</b> · ${esc(o.time)}<br>${esc(o.name)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>${esc(o.address)}<br>${esc(o.items)}<br><b>₹${esc(o.total)}</b> · ${esc(o.status)}${o.method?' · '+esc(o.method):''}${o.utr?'<br><small>Txn ID: '+esc(o.utr)+'</small>':''}${o.delivery!==''&&o.delivery!=null?'<br><small>Delivery: '+(Number(o.delivery)?'₹'+esc(o.delivery):'Free')+(o.km!==''&&o.km!=null?' · '+esc(o.km)+' km away':'')+'</small>':''}${String(o.location||'').startsWith('https://maps.google.com/')?'<br><a href="'+esc(o.location)+'" target="_blank" style="color:var(--red)">📍 Open location in Maps</a>':''}${o.account?'<br><small>Account: '+esc(o.account)+'</small>':''}</div>`;
 function cats(){const c=[...new Set(P.map(p=>p.cat).filter(Boolean))];
 app.innerHTML=`<h2>Categories</h2>${c.length?`<div class="cats two">${c.map(x=>`<a href="#shop-${encodeURIComponent(x)}"><img src="${esc(P.find(p=>p.cat===x).imgs[0])}" alt=""><span>${esc(x)}</span></a>`).join('')}</div>`:'<p style="text-align:center">No categories yet.</p>'}`}
 function login(){app.innerHTML=`<h2>${mode=='reg'?'Create account':'Customer login'}</h2><div class="fm auth">${mode=='reg'?'<input id="an" placeholder="Full name">':''}<input id="ap" type="tel" placeholder="Phone number"><input id="aw" type="password" placeholder="Password (min 6 characters)"><button class="btn" style="width:100%" onclick="doAuth()">${mode=='reg'?'Create account':'Login'}</button><p class="sw" onclick="mode=mode=='reg'?'login':'reg';login()">${mode=='reg'?'Already have an account? Login':'New here? Create an account'}</p><p class="sw">Accounts are optional. You can order without one.</p></div>`}
@@ -172,11 +174,20 @@ buy?location.hash='cart':toast('Added to cart')}
 
 const lines=()=>cart.filter(c=>get(c.id));
 const total=()=>lines().reduce((a,c)=>a+get(c.id).price*c.qty,0);
+let loc=null;
+const GEO=SHOP_LAT!==0||SHOP_LNG!==0;
+const kmBetween=(a,b,c,d)=>{const r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+const fee=()=>!GEO?0:(loc&&loc.km<=FREE_KM?0:FEE);
+const grand=()=>total()+fee();
+function getLoc(){if(!navigator.geolocation)return toast('Location is not supported on this device');
+const b=$('#lb');if(b){b.disabled=true;b.textContent='Checking…'}
+navigator.geolocation.getCurrentPosition(p=>{loc={lat:p.coords.latitude,lng:p.coords.longitude,km:kmBetween(SHOP_LAT,SHOP_LNG,p.coords.latitude,p.coords.longitude)};cartV()},()=>{toast('Could not get your location. Delivery charge applies.');cartV()},{enableHighAccuracy:true,timeout:12000,maximumAge:60000})}
 function cartV(){
 const L=lines();if(!L.length){app.innerHTML='<h2>Your cart</h2><p style="text-align:center">Your cart is empty.</p><p style="text-align:center"><a class="btn" href="#shop">Start shopping</a></p>';return}
 app.innerHTML=`<h2>Your cart</h2>${L.map(c=>{const p=get(c.id),i=cart.indexOf(c);return `<div class="ci"><img src="${esc(p.imgs[0])}" alt=""><div><b>${esc(p.name)}</b><br>${c.size?'Option: '+esc(c.size)+'<br>':''}₹${p.price}<br><span class="q"><button onclick="cq(${i},-1)">−</button><span>${c.qty}</span><button onclick="cq(${i},1)">+</button></span><button class="rm" onclick="cq(${i},-99)">Remove</button></div></div>`}).join('')}
+${GEO?`<div class="ship">${loc?(loc.km<=FREE_KM?'📍 You are '+loc.km.toFixed(1)+' km from our shop. Free delivery!':'📍 You are '+loc.km.toFixed(1)+' km from our shop. Delivery charge ₹'+FEE+' applies.'):'Free delivery within '+FREE_KM+' km of our shop, otherwise ₹'+FEE+'.'}<br><button class="btn o" id="lb" style="margin-top:8px" onclick="getLoc()">📍 ${loc?'Update my location':'Check my location for free delivery'}</button><br><small style="color:var(--mut)">Your location is used only to check the delivery distance.</small></div>`:''}
 <div class="ship">Delivery across India. Pay by UPI or order on WhatsApp.</div>
-<div class="tot"><span>Total</span><span>₹${total()}</span></div>
+${GEO?`<div style="display:flex;justify-content:space-between;padding-top:8px"><span>Items</span><span>₹${total()}</span></div><div style="display:flex;justify-content:space-between"><span>Delivery</span><span>${fee()?'₹'+fee():'Free'}</span></div>`:''}<div class="tot"><span>Total</span><span>₹${grand()}</span></div>
 <button class="btn" style="width:100%" id="po" onclick="ask('upi')">Pay with UPI (GPay / PhonePe)</button>
 <button class="btn o" id="pw" onclick="ask('wa')">Order on WhatsApp</button>`}
 function cq(i,d){const c=cart[i],pp=get(c.id);
@@ -191,14 +202,14 @@ $('#dlg').remove();place(m,n,ph,ad)}
 async function place(m,n,ph,ad){
 const items=lines().map(c=>`${get(c.id).name}${c.size?' ('+c.size+')':''} x${c.qty}`).join(', '),t=total();
 $('#po').disabled=true;$('#pw').disabled=true;
-const r=await Promise.race([api('order',{name:n,phone:ph,address:ad,items,total:t,cartItems:lines().map(c=>({id:c.id,size:c.size,qty:c.qty})),method:m=='upi'?'UPI':'WhatsApp'}),new Promise(x=>setTimeout(()=>x({}),6000))]);
+const r=await Promise.race([api('order',{name:n,phone:ph,address:ad,items,total:t,cartItems:lines().map(c=>({id:c.id,size:c.size,qty:c.qty})),lat:loc?loc.lat:'',lng:loc?loc.lng:'',method:m=='upi'?'UPI':'WhatsApp'}),new Promise(x=>setTimeout(()=>x({}),6000))]);
 if(r.stock){alert(r.error);await reload();return cartV()}
-const T=r.total||t;
+const T=r.total||grand(),DF=r.fee!=null?r.fee:fee();
 if(m=='upi'){
 if(!r.orderId){$('#po').disabled=false;$('#pw').disabled=false;return alert('Could not place the order. Please try again or order on WhatsApp.')}
 cart=[];save();return payV(r.orderId,T)}
 cart=[];save();
-location.href='https://wa.me/'+WA+'?text='+encodeURIComponent(`New order${r.orderId?' '+r.orderId:''}\nName: ${n}\nPhone: ${ph}\nAddress: ${ad}\nItems: ${items}\nTotal: ₹${T}`)}
+location.href='https://wa.me/'+WA+'?text='+encodeURIComponent(`New order${r.orderId?' '+r.orderId:''}\nName: ${n}\nPhone: ${ph}\nAddress: ${ad}\nItems: ${items}${GEO?'\nDelivery: '+(DF?'₹'+DF:'Free'):''}\nTotal: ₹${T}${loc?'\nLocation: https://maps.google.com/?q='+loc.lat+','+loc.lng:''}`)}
 function payV(id,t){
 const link='upi://pay?pa='+encodeURIComponent(UPI)+'&pn='+encodeURIComponent(BRAND)+'&am='+Number(t).toFixed(2)+'&cu=INR&tn='+encodeURIComponent('Order '+id);
 const q=link.slice(10),an=/android/i.test(navigator.userAgent);
